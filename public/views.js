@@ -184,29 +184,34 @@ function modelCard(state, ui) {
   </section>`;
 }
 
-function scopeInput(prefix, defaultValue = 'auto', date = '') {
+function latestLessonDate(state) {
+  if (state.demo) return '';
+  return state.lessons.reduce((latest, { date }) => date <= state.today && date > latest ? date : latest, '');
+}
+
+function scopeInput(prefix, date, defaultValue = date ? 'date' : 'auto') {
   return `<div class="field-row"><label class="field">자료 학습 범위<select name="scope" data-scope="${prefix}"><option value="auto"${selected(defaultValue, 'auto')}>파일명에서 수업 날짜 찾기</option><option value="all"${selected(defaultValue, 'all')}>모든 수업에 사용하는 공통 자료</option><option value="date"${selected(defaultValue, 'date')}>수업 날짜 지정</option></select></label><label class="field scope-date" ${defaultValue === 'date' ? '' : 'hidden'}>수업 날짜<input type="date" name="scopeDate" value="${esc(date)}" ${defaultValue === 'date' ? 'required' : ''}></label></div>`;
 }
 
-function githubCard(state) {
+function githubCard(state, date) {
   const data = state.connections.github;
   return `<section class="card config-card">${heading('github', 'GitHub 저장소', '저장소의 실습 코드와 학습 자료를 가져오세요.')}
     <form data-form="github"><label class="field">저장소 주소<input name="url" placeholder="https://github.com/계정/저장소" value="${esc(data?.url)}" required></label>
     <details class="config-details"><summary>브랜치, 하위 폴더, 비공개 저장소 설정</summary><div class="field-row two"><label class="field">브랜치<input name="branch" placeholder="기본 브랜치" value="${esc(data?.branch)}"></label><label class="field">하위 폴더<input name="folder" placeholder="예  week-01" value="${esc(data?.folder)}"></label></div>
     <label class="field">GitHub 액세스 토큰<input type="password" name="token" autocomplete="off" placeholder="${state.githubSignedIn ? '이 실행 세션에 토큰 저장됨' : '비공개 저장소에 필요'}"></label><p class="field-help">비공개 저장소는 해당 저장소의 Contents 읽기 권한이 있는 토큰이 필요합니다.</p></details>
-    ${scopeInput('github')}${button(data ? 'GitHub 다시 가져오기' : 'GitHub에서 가져오기', 'link', 'type="submit"')}
+    ${scopeInput('github', date)}${button(data ? 'GitHub 다시 가져오기' : 'GitHub에서 가져오기', 'link', 'type="submit"')}
     ${data ? `<div class="config-message">${icon('check', 18)} <span>최근 가져온 브랜치 · <strong>${esc(data.branch)}</strong>${data.folder ? ` / ${esc(data.folder)}` : ''}</span></div>` : ''}</form>
   </section>`;
 }
 
-function driveCard(state, ui) {
+function driveCard(state, ui, date) {
   const data = state.connections.drive;
   const mode = ui.driveMode || data?.mode || 'public';
   return `<section class="card config-card">${heading('drive', 'Google Drive 폴더', '공유 폴더 또는 내가 접근할 수 있는 폴더를 가져오세요.', 'amber')}
     <form data-form="drive"><label class="field">폴더 주소 또는 ID<input name="url" placeholder="https://drive.google.com/drive/folders/…" value="${esc(ui.driveUrl ?? data?.url ?? state.drivePendingUrl)}" required></label>
     <label class="field">연결 방식<select name="mode" data-action="drive-mode"><option value="public"${selected(mode, 'public')}>링크로 공유된 폴더</option><option value="oauth"${selected(mode, 'oauth')}>Google 계정으로 연결</option></select></label>
     ${mode === 'public' ? `<label class="field">Google Cloud API 키<input type="password" name="apiKey" autocomplete="off" placeholder="${state.driveKeySet ? '이 실행 세션에 키 저장됨' : 'Drive API가 활성화된 키'}" ${state.driveKeySet ? '' : 'required'}></label>` : state.driveSignedIn ? `<p class="config-message">${icon('check', 18)} Google 계정이 연결되어 있습니다.</p>` : `<div class="field-row two"><label class="field">데스크톱 앱 클라이언트 ID<input name="clientId" autocomplete="off" required></label><label class="field">클라이언트 보안 비밀번호<input type="password" name="clientSecret" autocomplete="off" required></label></div><p class="field-help">Google Cloud에서 Drive API를 활성화하고 데스크톱 앱 OAuth 클라이언트를 만드세요.</p>`}
-    ${scopeInput('drive', ui.driveScope, ui.driveScopeDate || state.today)}${button(mode === 'oauth' && !state.driveSignedIn ? 'Google 계정 연결 및 가져오기' : 'Drive에서 가져오기', 'link', 'type="submit"')}
+    ${scopeInput('drive', ui.driveScopeDate || date, ui.driveScope)}${button(mode === 'oauth' && !state.driveSignedIn ? 'Google 계정 연결 및 가져오기' : 'Drive에서 가져오기', 'link', 'type="submit"')}
     ${data ? `<div class="config-message">${icon('check', 18)} <span>최근 가져온 폴더 · <strong>${esc(data.name)}</strong></span></div>` : ''}</form>
   </section>`;
 }
@@ -216,10 +221,11 @@ function fileSize(bytes) {
 }
 
 function materialsPage(state, ui) {
+  const date = latestLessonDate(state);
   return `${pageHeading('materials')}
-    <div class="config-grid">${curriculumCard(state)}${modelCard(state, ui)}${githubCard(state)}${driveCard(state, ui)}</div>
+    <div class="config-grid">${curriculumCard(state)}${modelCard(state, ui)}${githubCard(state, date)}${driveCard(state, ui, date)}</div>
     <section class="card config-card upload-card">${heading('upload', '추가 자료 업로드', '강의 노트, 코드, 문서 파일을 추가하세요.')}
-    <form data-form="upload"><label class="drop"><span class="upload-icon">${icon('upload', 21)}</span><span><strong>학습 파일 선택</strong><small data-file-label>텍스트, 코드, PDF, DOCX, PPTX, XLSX · 파일당 최대 8MB</small></span><input type="file" name="files" multiple required></label>${scopeInput('upload')}${button('선택한 자료 업로드', 'plus', 'type="submit"')}</form></section>
+    <form data-form="upload"><label class="drop"><span class="upload-icon">${icon('upload', 21)}</span><span><strong>학습 파일 선택</strong><small data-file-label>텍스트, 코드, PDF, DOCX, PPTX, XLSX · 파일당 최대 8MB</small></span><input type="file" name="files" multiple required></label>${scopeInput('upload', date)}${button('선택한 자료 업로드', 'plus', 'type="submit"')}</form></section>
     <section class="card materials-list"><header class="section-head"><div><h2>가져온 학습 자료</h2><p>${state.materials.length}개 · 커리큘럼이 있으면 날짜가 지정된 자료와 공통 자료를 생성에 사용합니다.</p></div></header>
     ${state.materials.length ? `<div class="material-rows">${[...state.materials].reverse().map((item) => `<article class="material-row">${tile(item.kind === 'text' ? 'note' : 'folder', 'blue')}<div class="material-name"><strong title="${esc(item.name)}">${esc(item.name)}</strong><span>${{ github: 'GitHub', drive: 'Google Drive', upload: '직접 업로드' }[item.origin]} · ${fileSize(item.size)}</span></div><button type="button" class="scope-button" data-action="edit-scope" data-id="${esc(item.id)}" aria-label="${esc(item.name)} 학습 범위 편집">${tag(item.scope === 'all' ? '공통 자료' : item.scope ? esc(item.scope) : '날짜 확인 필요', item.scope ? 'green' : 'amber')}${icon('edit', 15)}</button><button class="icon-button danger" aria-label="${esc(item.name)} 삭제" data-action="remove-material" data-id="${esc(item.id)}">${icon('trash', 17)}</button></article>`).join('')}</div>` : blank('folder', '아직 가져온 자료가 없습니다', 'GitHub, Google Drive 또는 내 컴퓨터의 파일을 추가하세요.')}</section>`;
 }
@@ -228,10 +234,11 @@ function reviewForm(state, ui) {
   const tab = ui.reviewTab;
   const quiz = tab === 'quiz';
   const dates = [...new Set([...state.lessons.map(({ date }) => date), ...Object.keys(state.notes)])].filter((day) => day <= state.today).reverse().sort((a, b) => b.localeCompare(a));
+  const studyDate = ui.studyDates[tab] ?? (quiz ? '' : latestLessonDate(state));
   return `<section class="card review-config">${heading(quiz ? 'spark' : 'book', quiz ? '문제 생성 설정' : '요약 생성 설정', quiz ? '학습 범위와 문제 개수를 선택하세요.' : '요약할 학습 범위를 선택하세요.')}
     <form data-form="study">
     ${quiz ? `<label class="field">문제 유형<select name="kind"><option value="mixed"${selected(ui.quizKind, 'mixed')}>이론 + 코딩</option><option value="theory"${selected(ui.quizKind, 'theory')}>이론 문제</option><option value="coding"${selected(ui.quizKind, 'coding')}>코딩테스트</option></select></label><label class="field">문제 개수<input type="number" name="count" min="1" max="15" step="1" value="${esc(ui.count)}" required></label>` : ''}
-    <label class="field">학습 범위<select name="date"><option value="">오늘까지의 전체 수업</option>${dates.map((date) => `<option value="${date}"${selected(date, ui.studyDate)}>${date} 수업</option>`).join('')}</select></label>
+    <label class="field">학습 범위<select name="date"><option value=""${selected('', studyDate)}>오늘까지의 전체 수업</option>${dates.map((date) => `<option value="${date}"${selected(date, studyDate)}>${date} 수업</option>`).join('')}</select></label>
     <div class="review-model"><span>${icon('key', 16)} GPT 모델</span><strong>${esc(state.model)}</strong></div>
     ${state.keySet ? button(quiz ? '문제 생성하기' : '학습 요약 생성하기', 'spark', 'type="submit"', 'primary') : `<div class="review-key">${icon('info', 18)} <span>생성하려면 OpenAI API 키를 저장하세요.</span></div>${link('API 키 설정하기', 'key', 'materials', 'primary')}`}
     ${state.demo && quiz ? button('예시 문제 풀기', 'terminal', 'type="button" data-action="sample"', 'secondary') : ''}

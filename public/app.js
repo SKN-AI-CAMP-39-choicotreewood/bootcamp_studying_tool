@@ -5,7 +5,7 @@ const root = document.querySelector('#app');
 const toast = document.querySelector('#toast');
 const dialog = document.querySelector('#dialog');
 const ui = { menu: false, week: 0, lessonFilter: 'all', openLessonNotes: new Set(), reviewTab: 'quiz', quizKind: 'mixed', count: 5,
-  studyDate: '', question: '', drafts: {}, models: [], driveMode: '', driveScope: 'auto' };
+  studyDates: {}, question: '', drafts: {}, models: [], driveMode: '' };
 let state;
 let toastTimer;
 let lastRoute;
@@ -81,7 +81,9 @@ async function waiting(control, text, task) {
 
 function update(snapshot) {
   state = snapshot;
-  if (ui.studyDate && !state.lessons.some(({ date }) => date === ui.studyDate) && !state.notes[ui.studyDate]) ui.studyDate = '';
+  for (const [mode, date] of Object.entries(ui.studyDates)) {
+    if (date && !state.lessons.some((lesson) => lesson.date === date) && !state.notes[date]) delete ui.studyDates[mode];
+  }
   render();
 }
 
@@ -279,7 +281,7 @@ async function runSubmit(event) {
       case 'study': {
         const mode = ui.reviewTab;
         if (mode === 'quiz') { ui.count = Number(input.count); ui.quizKind = input.kind; }
-        ui.studyDate = input.date;
+        ui.studyDates[mode] = input.date;
         const result = await api('study', { ...input, mode });
         if (mode === 'quiz') { ui.question = ''; ui.drafts = {}; }
         update({ ...result.state, [mode]: result[mode] });
@@ -322,7 +324,7 @@ async function runChange(event) {
   }
   if (form?.dataset.form === 'drive' && target.name === 'scopeDate') ui.driveScopeDate = target.value;
   if (form?.dataset.form === 'note' && target.name === 'date') form.elements.note.value = state.demo ? '' : state.notes[target.value] ?? '';
-  if (form?.dataset.form === 'study' && target.name === 'date') ui.studyDate = target.value;
+  if (form?.dataset.form === 'study' && target.name === 'date') ui.studyDates[ui.reviewTab] = target.value;
   if (form?.dataset.form === 'study' && target.name === 'kind') ui.quizKind = target.value;
   if (target.dataset.action === 'lesson') {
     const done = target.checked;
